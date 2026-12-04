@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 import requests
 
+from .callback_page import render_callback_page
 from .defaults import get_portal_backend_endpoint
 
 # Portal runs Django OAuth Toolkit, which exposes these endpoints relative to the backend.
@@ -267,17 +268,16 @@ class _CallbackHandler(BaseHTTPRequestHandler):
             "error_description": query.get("error_description", [None])[0],
         }
 
+        page = render_callback_page(
+            error=self.server.auth_response["error"],  # type: ignore[attr-defined]
+            error_description=self.server.auth_response["error_description"],  # type: ignore[attr-defined]
+        ).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(page)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        message = (
-            "Authentication failed. You can close this window and return to the terminal."
-            if query.get("error")
-            else "Authentication successful. You can close this window and return to the terminal."
-        )
-        self.wfile.write(
-            "<html><body><h2>{}</h2></body></html>".format(message).encode("utf-8")
-        )
+        self.wfile.write(page)
 
     def log_message(self, *args):
         # Silence the default per-request logging to stderr.
